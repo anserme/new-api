@@ -32,6 +32,7 @@ import {
   Form,
   Row,
   Col,
+  Modal,
 } from '@douyinfe/semi-ui';
 import { IconSave, IconClose, IconUserAdd } from '@douyinfe/semi-icons';
 import { useTranslation } from 'react-i18next';
@@ -54,9 +55,30 @@ const AddUserModal = (props) => {
   const submit = async (values) => {
     setLoading(true);
     const res = await API.post(`/api/user/`, values);
-    const { success, message } = res.data;
+    const { success, message, data } = res.data;
     if (success) {
       showSuccess(t('用户账户创建成功！'));
+      const defaultToken = data?.default_token;
+      if (defaultToken?.key) {
+        Modal.success({
+          title: t('默认令牌已生成'),
+          content: (
+            <div>
+              <div>{t('名称')}：{defaultToken.name || '-'}</div>
+              <div>{t('分组')}：{defaultToken.group || '-'}</div>
+              <div
+                style={{
+                  wordBreak: 'break-all',
+                  marginTop: 8,
+                }}
+              >
+                {t('密钥')}：{defaultToken.key}
+              </div>
+            </div>
+          ),
+          centered: true,
+        });
+      }
       formApiRef.current?.setValues(getInitValues());
       props.refresh();
       props.handleClose();

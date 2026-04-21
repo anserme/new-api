@@ -60,6 +60,18 @@ import UserBindingManagementModal from './UserBindingManagementModal';
 
 const { Text, Title } = Typography;
 
+const normalizeUserFormData = (data = {}) => {
+  const { default_token, ...userFields } = data || {};
+  return {
+    ...userFields,
+    password: '',
+    quota_amount: Number(
+      quotaToDisplayAmount(userFields.quota || 0).toFixed(6),
+    ),
+    default_token: default_token || null,
+  };
+};
+
 const EditUserModal = (props) => {
   const { t } = useTranslation();
   const userId = props.editingUser.id;
@@ -113,11 +125,7 @@ const EditUserModal = (props) => {
     const res = await API.get(url);
     const { success, message, data } = res.data;
     if (success) {
-      data.password = '';
-      data.quota_amount = Number(
-        quotaToDisplayAmount(data.quota || 0).toFixed(6),
-      );
-      setInputs({ ...getInitValues(), ...data });
+      setInputs({ ...getInitValues(), ...normalizeUserFormData(data) });
     } else {
       showError(message);
     }
@@ -150,6 +158,7 @@ const EditUserModal = (props) => {
     let payload = { ...values };
     delete payload.quota;
     delete payload.quota_amount;
+    delete payload.default_token;
     if (userId) {
       payload.id = parseInt(userId);
     }
@@ -187,12 +196,10 @@ const EditUserModal = (props) => {
         setAdjustAmountLocal('');
         const userRes = await API.get(`/api/user/${userId}`);
         if (userRes.data.success) {
-          const data = userRes.data.data;
-          data.password = '';
-          data.quota_amount = Number(
-            quotaToDisplayAmount(data.quota || 0).toFixed(6),
-          );
-          setInputs({ ...getInitValues(), ...data });
+          setInputs({
+            ...getInitValues(),
+            ...normalizeUserFormData(userRes.data.data),
+          });
         }
         props.refresh();
       } else {
@@ -410,6 +417,52 @@ const EditUserModal = (props) => {
                             readonly
                           />
                         </div>
+                      </Col>
+                    </Row>
+                  </Card>
+                )}
+
+                {userId && inputs?.default_token && (
+                  <Card className='!rounded-2xl shadow-sm border-0'>
+                    <div className='flex items-center mb-2'>
+                      <Avatar
+                        size='small'
+                        color='orange'
+                        className='mr-2 shadow-md'
+                      >
+                        <IconLink size={16} />
+                      </Avatar>
+                      <div>
+                        <Text className='text-lg font-medium'>
+                          {t('默认令牌')}
+                        </Text>
+                        <div className='text-xs text-gray-600'>
+                          {t('管理员创建用户时自动生成的默认访问令牌')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <Row gutter={12}>
+                      <Col span={24}>
+                        <Form.Input
+                          field='default_token.name'
+                          label={t('名称')}
+                          readonly
+                        />
+                      </Col>
+                      <Col span={24}>
+                        <Form.Input
+                          field='default_token.group'
+                          label={t('分组')}
+                          readonly
+                        />
+                      </Col>
+                      <Col span={24}>
+                        <Form.Input
+                          field='default_token.key'
+                          label={t('密钥')}
+                          readonly
+                        />
                       </Col>
                     </Row>
                   </Card>

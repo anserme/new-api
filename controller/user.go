@@ -22,7 +22,70 @@ import (
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
+
+type adminUserTokenResponse struct {
+	Key            string `json:"key"`
+	Name           string `json:"name"`
+	Group          string `json:"group"`
+	ExpiredTime    int64  `json:"expired_time"`
+	UnlimitedQuota bool   `json:"unlimited_quota"`
+}
+
+type adminUserDetailResponse struct {
+	*model.User
+	DefaultToken *adminUserTokenResponse `json:"default_token,omitempty"`
+}
+
+func createDefaultAdminToken(user *model.User) (*model.Token, error) {
+	key, err := common.GenerateKey()
+	if err != nil {
+		return nil, err
+	}
+	now := common.GetTimestamp()
+	token := &model.Token{
+		UserId:             user.Id,
+		Name:               user.Username,
+		Key:                key,
+		Status:             common.TokenStatusEnabled,
+		CreatedTime:        now,
+		AccessedTime:       now,
+		ExpiredTime:        -1,
+		RemainQuota:        0,
+		UnlimitedQuota:     true,
+		ModelLimitsEnabled: false,
+		Group:              "default",
+	}
+	if err := token.Insert(); err != nil {
+		return nil, err
+	}
+	return token, nil
+}
+
+func buildAdminUserTokenResponse(token *model.Token) *adminUserTokenResponse {
+	if token == nil {
+		return nil
+	}
+	return &adminUserTokenResponse{
+		Key:            token.GetFullKey(),
+		Name:           token.Name,
+		Group:          token.Group,
+		ExpiredTime:    token.ExpiredTime,
+		UnlimitedQuota: token.UnlimitedQuota,
+	}
+}
+
+func getUserDefaultTokenResponse(user *model.User) (*adminUserTokenResponse, error) {
+	token, err := model.GetUserTokenByNameAndGroup(user.Id, user.Username, "default")
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return buildAdminUserTokenResponse(token), nil
+}
 
 type LoginRequest struct {
 	Username string `json:"username"`
@@ -278,10 +341,18 @@ func GetUser(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionSameLevel)
 		return
 	}
+	defaultToken, err := getUserDefaultTokenResponse(user)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
-		"data":    user,
+		"data": adminUserDetailResponse{
+			User:         user,
+			DefaultToken: defaultToken,
+		},
 	})
 	return
 }
@@ -803,7 +874,7 @@ func DeleteSelf(c *gin.Context) {
 
 func CreateUser(c *gin.Context) {
 	var user model.User
-	err := json.NewDecoder(c.Request.Body).Decode(&user)
+	err := common.DecodeJson(c.Request.Body, &user)
 	user.Username = strings.TrimSpace(user.Username)
 	if err != nil || user.Username == "" || user.Password == "" {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
@@ -827,8 +898,17 @@ func CreateUser(c *gin.Context) {
 		Password:    user.Password,
 		DisplayName: user.DisplayName,
 		Role:        user.Role, // 保持管理员设置的角色
+		Remark:      user.Remark,
 	}
 	if err := cleanUser.Insert(0); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	defaultToken, err := createDefaultAdminToken(&cleanUser)
+	if err != nil {
+		if deleteErr := model.DeleteUserById(cleanUser.Id); deleteErr != nil {
+			common.SysError(fmt.Sprintf("failed to rollback user %d after token creation error: %v", cleanUser.Id, deleteErr))
+		}
 		common.ApiError(c, err)
 		return
 	}
@@ -836,6 +916,10 @@ func CreateUser(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
+		"data": gin.H{
+			"id":            cleanUser.Id,
+			"default_token": buildAdminUserTokenResponse(defaultToken),
+		},
 	})
 	return
 }

@@ -85,6 +85,33 @@ func GetAllUserTokens(userId int, startIdx int, num int) ([]*Token, error) {
 	return tokens, err
 }
 
+func GetUserTokenByNameAndGroup(userId int, name string, group string) (*Token, error) {
+	if userId == 0 {
+		return nil, errors.New("userId 为空！")
+	}
+	if name == "" {
+		return nil, errors.New("name 为空！")
+	}
+	query := DB.Where("user_id = ? AND name = ?", userId, name)
+	if group != "" {
+		groupCol := commonGroupCol
+		if groupCol == "" {
+			if common.UsingPostgreSQL {
+				groupCol = `"group"`
+			} else {
+				groupCol = "`group`"
+			}
+		}
+		query = query.Where(groupCol+" = ?", group)
+	}
+	var token Token
+	err := query.Order("id asc").First(&token).Error
+	if err != nil {
+		return nil, err
+	}
+	return &token, nil
+}
+
 // sanitizeLikePattern 校验并清洗用户输入的 LIKE 搜索模式。
 // 规则：
 //  1. 转义 ! 和 _（使用 ! 作为 ESCAPE 字符，兼容 MySQL/PostgreSQL/SQLite）

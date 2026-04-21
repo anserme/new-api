@@ -168,6 +168,33 @@ const UserInfoModal = ({
               </div>
             </div>
           )}
+
+          {userInfoData.default_token?.key && (
+            <div style={{ marginTop: 16 }}>
+              {renderLabel(t('默认令牌'), 'warning')}
+              <div style={rowStyle}>
+                <div style={colStyle}>
+                  {renderLabel(t('名称'), 'tertiary')}
+                  <div style={valueStyle}>{userInfoData.default_token.name}</div>
+                </div>
+                <div style={colStyle}>
+                  {renderLabel(t('分组'), 'tertiary')}
+                  <div style={valueStyle}>
+                    {userInfoData.default_token.group}
+                  </div>
+                </div>
+              </div>
+              <div
+                style={{
+                  ...valueStyle,
+                  wordBreak: 'break-all',
+                  lineHeight: '1.4',
+                }}
+              >
+                {userInfoData.default_token.key}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Modal>
