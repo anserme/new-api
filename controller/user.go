@@ -68,7 +68,7 @@ func buildAdminUserTokenResponse(token *model.Token) *adminUserTokenResponse {
 		return nil
 	}
 	return &adminUserTokenResponse{
-		Key:            token.GetFullKey(),
+		Key:            "sk-" + token.GetFullKey(),
 		Name:           token.Name,
 		Group:          token.Group,
 		ExpiredTime:    token.ExpiredTime,
